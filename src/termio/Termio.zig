@@ -195,6 +195,8 @@ pub const DerivedConfig = struct {
     enquiry_response: []const u8,
     xt_checksum_report: bool,
     xt_checksum_extension: terminalpkg.xt_checksum.Flags,
+    audio_protocol: bool,
+    audio_protocol_volume: f64,
     conditional_state: configpkg.ConditionalState,
 
     pub fn init(
@@ -234,6 +236,8 @@ pub const DerivedConfig = struct {
             .enquiry_response = try alloc.dupe(u8, config.@"enquiry-response"),
             .xt_checksum_report = config.@"vt-xt-checksum-report",
             .xt_checksum_extension = xtChecksumFlags(config.@"vt-xt-checksum-extension"),
+            .audio_protocol = config.@"audio-protocol",
+            .audio_protocol_volume = config.@"audio-protocol-volume",
             .conditional_state = config._conditional_state,
 
             // This has to be last so that we copy AFTER the arena allocations
@@ -311,7 +315,7 @@ pub fn init(self: *Termio, alloc: Allocator, opts: termio.Options) !void {
 
     // Create our stream handler. This points to memory in self so it
     // isn't safe to use until self.* is set.
-    const handler: StreamHandler = .{
+    var handler: StreamHandler = .{
         .alloc = alloc,
         .termio_mailbox = &self.mailbox,
         .surface_mailbox = opts.surface_mailbox,
@@ -325,7 +329,9 @@ pub fn init(self: *Termio, alloc: Allocator, opts: termio.Options) !void {
         .clipboard_write_limit = opts.config.clipboard_write_limit,
         .enquiry_response = opts.config.enquiry_response,
         .xt_checksum_report = opts.config.xt_checksum_report,
+        .audio = .init(alloc),
     };
+    handler.configureAudio(&opts.config);
 
     const thread_enter_state = try ThreadEnterState.create(
         alloc,

@@ -253,6 +253,7 @@ test {
     _ = @import("terminfo/main.zig");
     _ = @import("simd/main.zig");
     _ = @import("synthetic/main.zig");
+    _ = @import("tap/main.zig");
     _ = @import("unicode/main.zig");
     _ = @import("unicode/props_uucode.zig");
     _ = @import("unicode/symbols_uucode.zig");

@@ -12,6 +12,7 @@ const renderer = @import("../renderer.zig");
 const termio = @import("../termio.zig");
 const terminal = @import("../terminal/main.zig");
 const terminfo = @import("../terminfo/main.zig");
+const tap = @import("../tap/main.zig");
 const posix = std.posix;
 
 const log = std.log.scoped(.io_handler);
@@ -59,6 +60,9 @@ pub const StreamHandler = struct {
     /// and XTCHECKSUM may change how it's calculated.
     xt_checksum_report: bool,
 
+    /// Terminal Audio Protocol state. See src/tap.
+    audio: tap.Session,
+
     //---------------------------------------------------------------
     // Internal state
 
@@ -101,6 +105,7 @@ pub const StreamHandler = struct {
     pub fn deinit(self: *StreamHandler) void {
         self.apc.deinit();
         self.dcs.deinit();
+        self.audio.deinit();
         self.kittyClipboardWriteAbort();
         self.kitty_clipboard_grants.deinit(self.alloc);
         if (comptime tmux_enabled) tmux: {
@@ -128,11 +133,19 @@ pub const StreamHandler = struct {
         self.terminal.setDefaultCursorStyle(config.cursor_style);
         self.terminal.setDefaultCursorBlink(config.cursor_blink);
         self.terminal.setDefaultXtChecksum(config.xt_checksum_extension);
+        self.configureAudio(config);
 
         // The config could have changed any of our colors, but the mode
         // 2031 report is sent by Termio.changeConfig. This runs on the io
         // thread, which is the only reader of the termio mailbox, so
         // sending to it here would deadlock if the mailbox were full.
+    }
+
+    /// Apply the audio-protocol options. TAP APCs reach us as unknown APCs,
+    /// so unknown capture is on only while the protocol is enabled.
+    pub fn configureAudio(self: *StreamHandler, config: *const termio.DerivedConfig) void {
+        self.audio.configure(config.audio_protocol, config.audio_protocol_volume);
+        self.apc.unknown_max_bytes = if (self.audio.enabled) tap.max_apc_bytes else 0;
     }
 
     inline fn surfaceMessageWriter(
@@ -520,7 +533,7 @@ pub const StreamHandler = struct {
 
         // log.warn("APC command: {}", .{result});
         switch (result) {
-            .unknown => return,
+            .unknown => |*unknown| try self.audioApc(unknown),
             .kitty => |*kitty_cmd| {
                 if (self.terminal.kittyGraphics(global.io(), self.alloc, kitty_cmd)) |resp| {
                     var buf: [1024]u8 = undefined;
@@ -551,6 +564,18 @@ pub const StreamHandler = struct {
                 }
             },
         }
+    }
+
+    fn audioApc(self: *StreamHandler, unknown: *const terminal.apc.Unknown) !void {
+        if (!self.audio.enabled or unknown.truncated) return;
+        const content = unknown.content;
+        if (content.len == 0 or content[0] != 'A') return;
+
+        var buf: [512]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&buf);
+        self.audio.handle(content[1..], &writer);
+        const final = writer.buffered();
+        if (final.len > 0) self.messageWriter(try termio.Message.writeReq(self.alloc, final));
     }
 
     inline fn bell(self: *StreamHandler) void {

@@ -3359,6 +3359,22 @@ keybind: Keybinds = .{},
 /// Available since: 1.2.0 on GTK, 1.3.0 on macOS.
 @"bell-audio-volume": f64 = 0.5,
 
+/// Let programs play sound with the Terminal Audio Protocol (TAP):
+/// `ESC _ A ... ESC \` sequences that upload clips and control playback,
+/// with the `rg-mix-1` extension (separate effects and music buses, fades)
+/// and Ogg Opus clips. When this is false, TAP sequences are ignored and
+/// programs that probe for support see none.
+///
+/// Any program writing to the terminal, including a remote host, can play
+/// sound while this is enabled.
+///
+/// Only supported on macOS.
+@"audio-protocol": bool = false,
+
+/// Volume for `audio-protocol` sound, from 0.0 (silent) to 1.0 (full). It
+/// applies to every terminal.
+@"audio-protocol-volume": f64 = 1.0,
+
 /// Control the in-app notifications that Ghostty shows.
 ///
 /// On Linux (GTK), in-app notifications show up as toasts. Toasts appear
