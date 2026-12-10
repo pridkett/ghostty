@@ -28,10 +28,10 @@ const Upload = struct {
     data: std.ArrayList(u8) = .empty,
 };
 
-const Code = enum { ok, EINVAL, ENOENT, EUNSUPPORTED, ENOSPC, EIO };
+const Code = enum { OK, EINVAL, ENOENT, EUNSUPPORTED, ENOSPC, EIO };
 
 const Result = struct {
-    code: Code = .ok,
+    code: Code = .OK,
     detail: []const u8 = "",
     caps: bool = false,
     info: ?Engine.Info = null,
@@ -92,7 +92,7 @@ pub fn handle(self: *Session, body: []const u8, out: *std.Io.Writer) void {
         .query => self.query(cmd),
     };
 
-    if (cmd.quiet == 2 or (cmd.quiet == 1 and result.code == .ok)) return;
+    if (cmd.quiet == 2 or (cmd.quiet == 1 and result.code == .OK)) return;
     reply(out, cmd, result) catch {};
 }
 
@@ -118,20 +118,20 @@ fn transmit(self: *Session, cmd: command.Command) Result {
     const upload = gop.value_ptr;
     const decoder = std.base64.standard.Decoder;
     const size = decoder.calcSizeForSlice(cmd.payload) catch {
-        self.dropUpload(cmd.id);
+        _ = self.dropUpload(cmd.id);
         return .{ .code = .EINVAL, .detail = "bad base64" };
     };
     if (upload.data.items.len + size > max_stream_bytes) {
-        self.dropUpload(cmd.id);
+        _ = self.dropUpload(cmd.id);
         return .{ .code = .ENOSPC };
     }
     upload.data.ensureUnusedCapacity(self.alloc, size) catch {
-        self.dropUpload(cmd.id);
+        _ = self.dropUpload(cmd.id);
         return .{ .code = .ENOSPC };
     };
     const dest = upload.data.unusedCapacitySlice()[0..size];
     decoder.decode(dest, cmd.payload) catch {
-        self.dropUpload(cmd.id);
+        _ = self.dropUpload(cmd.id);
         return .{ .code = .EINVAL, .detail = "bad base64" };
     };
     upload.data.items.len += size;

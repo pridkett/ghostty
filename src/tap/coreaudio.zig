@@ -115,12 +115,12 @@ fn load() ?*const Api {
         log.warn("could not load AudioToolbox", .{});
         return null;
     };
-    inline for (@typeInfo(Api).@"struct".fields) |field| {
-        const sym = dlsym(handle, field.name) orelse {
-            log.warn("AudioToolbox is missing {s}", .{field.name});
+    inline for (@typeInfo(Api).@"struct".field_names) |name| {
+        const sym = dlsym(handle, name) orelse {
+            log.warn("AudioToolbox is missing {s}", .{name});
             return null;
         };
-        @field(api, field.name) = @ptrCast(@alignCast(sym));
+        @field(api, name) = @ptrCast(@alignCast(sym));
     }
     api_state = .loaded;
     return &api;

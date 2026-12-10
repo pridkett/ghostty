@@ -275,7 +275,7 @@ fn finish(s: *Stream) void {
 }
 
 fn fadeFrames(ms: ?u32) u32 {
-    const v = @min(ms orelse 0, 10_000);
+    const v: u32 = @min(ms orelse 0, 10_000);
     return v * (sample_rate / 1000);
 }
 
@@ -370,7 +370,7 @@ test "stream stops at end and loops" {
     // Play after the end restarts from zero.
     try e.control(1, 1, .{ .state = 1 });
     e.render(&out);
-    try std.testing.expect(out[out.len - 1] != 0);
+    try std.testing.expect(out[400] != 0); // frame 200, past the declick ramp
 }
 
 test "fade out then stop rewinds" {
