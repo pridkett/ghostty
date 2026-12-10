@@ -13,6 +13,7 @@ playing), then fades the music out. Files must be Ogg Opus at 48 kHz, for
 example `ffmpeg -i in.wav -c:a libopus -b:a 64k out.ogg`.
 
 Enable the protocol first with `audio-protocol = true` in Ghostty's config.
+Set TAP_DEMO_LOG to a file path to also record results there.
 """
 
 import base64
@@ -24,6 +25,43 @@ import time
 import tty
 
 CHUNK = 3072  # raw bytes per APC, a multiple of 3 as the draft requires
+
+
+def log(*args) -> None:
+    print(*args)
+    path = os.environ.get("TAP_DEMO_LOG")
+    if path:
+        with open(path, "a") as f:
+            print(*args, file=f)
+
+
+def ask(query: str) -> bytes:
+    """Send a query plus DA1 and return everything up to the DA1 reply."""
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    tty.setraw(fd)
+    try:
+        sys.stdout.write(query + "\x1b[c")
+        sys.stdout.flush()
+        reply = b""
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if ready:
+                reply += os.read(fd, 1024)
+                if reply.rstrip().endswith(b"c"):
+                    break
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+    return reply
+
+
+def tap_reply(reply: bytes) -> str | None:
+    start = reply.find(b"\x1b_A")
+    if start < 0:
+        return None
+    end = reply.find(b"\x1b\\", start)
+    return reply[start + 3 : end].decode(errors="replace")
 
 
 def apc(body: str) -> None:
@@ -44,31 +82,18 @@ def upload(stream_id: int, data: bytes, music: bool) -> None:
 
 
 def probe() -> int:
-    fd = sys.stdin.fileno()
-    saved = termios.tcgetattr(fd)
-    tty.setraw(fd)
-    try:
-        sys.stdout.write("\x1b_Aa=q\x1b\\\x1b[c")
-        sys.stdout.flush()
-        reply = b""
-        deadline = time.time() + 2
-        while time.time() < deadline:
-            ready, _, _ = select.select([fd], [], [], 0.1)
-            if ready:
-                reply += os.read(fd, 1024)
-                if reply.rstrip().endswith(b"c"):
-                    break
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-
-    start = reply.find(b"\x1b_A")
-    if start < 0:
-        print("No TAP reply: the terminal does not support it (or it is disabled).")
-        print("Raw reply:", reply)
+    reply = ask("\x1b_Aa=q\x1b\\")
+    text = tap_reply(reply)
+    if text is None:
+        log("No TAP reply: the terminal does not support it (or it is disabled).")
+        log("Raw reply:", reply)
         return 1
-    end = reply.find(b"\x1b\\", start)
-    print("TAP reply:", reply[start + 3 : end].decode(errors="replace"))
+    log("TAP reply:", text)
     return 0
+
+
+def state(stream_id: int) -> str:
+    return tap_reply(ask(f"\x1b_Aa=q,i={stream_id}\x1b\\")) or "no reply"
 
 
 def play(music_path: str, cue_path: str | None) -> int:
@@ -79,22 +104,25 @@ def play(music_path: str, cue_path: str | None) -> int:
         with open(cue_path, "rb") as f:
             upload(cue_id, f.read(), music=False)
 
-    print("Music fading in...")
+    log("Music fading in...")
     apc(f"a=p,i={music_id},p=1,k=0,v=60,L=4294967295,F=1500,q=2")
     time.sleep(3)
+    log("music:", state(music_id))
     if cue_path:
         for n in range(4):
-            print(f"Cue {n + 1} (music should keep playing)")
             apc(f"a=p,i={cue_id},p=1,k=0,q=2")
-            time.sleep(1)
+            time.sleep(0.5)
+            log(f"cue {n + 1}:", state(cue_id), "| music:", state(music_id))
+            time.sleep(0.5)
     time.sleep(2)
-    print("Music fading out...")
+    log("Music fading out...")
     apc(f"a=p,i={music_id},p=3,F=2000,q=2")
     time.sleep(2.5)
+    log("music after stop:", state(music_id))
     apc(f"a=d,i={music_id},q=2")
     if cue_path:
         apc(f"a=d,i={cue_id},q=2")
-    print("Done.")
+    log("Done.")
     return 0
 
 
