@@ -97,6 +97,14 @@
           "fill" : "automatic",
           "glass" : false,
           "hidden" : false,
+          "image-name" : "Notes.svg",
+          "name" : "Notes"
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
+          "glass" : false,
+          "hidden" : false,
           "image-name" : "Ghostty.png",
           "name" : "Ghostty",
           "position" : {
