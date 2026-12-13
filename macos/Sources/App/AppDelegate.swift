@@ -38,6 +38,8 @@ class AppDelegate: NSObject,
     @IBOutlet private var menuOpenConfig: NSMenuItem?
     @IBOutlet private var menuReloadConfig: NSMenuItem?
     @IBOutlet private var menuSecureInput: NSMenuItem?
+    @IBOutlet private var menuKittyGraphics: NSMenuItem?
+    @IBOutlet private var menuTerminalAudio: NSMenuItem?
     @IBOutlet private var menuQuit: NSMenuItem?
 
     @IBOutlet private var menuNewWindow: NSMenuItem?
@@ -1079,6 +1081,16 @@ class AppDelegate: NSObject,
         setSecureInput(.toggle)
     }
 
+    @IBAction func toggleKittyGraphics(_ sender: Any) {
+        let enabled = !ghostty.config.kittyGraphics
+        ghostty.updateProtocolOverrides { $0.kittyGraphics = enabled }
+    }
+
+    @IBAction func toggleTerminalAudio(_ sender: Any) {
+        let enabled = !ghostty.config.terminalAudio
+        ghostty.updateProtocolOverrides { $0.terminalAudio = enabled }
+    }
+
     @IBAction func toggleQuickTerminal(_ sender: Any) {
         quickController.toggle()
     }
@@ -1205,6 +1217,8 @@ extension AppDelegate {
         self.menuOpenConfig?.setImageIfDesired(systemSymbolName: "gear")
         self.menuReloadConfig?.setImageIfDesired(systemSymbolName: "arrow.trianglehead.2.clockwise.rotate.90")
         self.menuSecureInput?.setImageIfDesired(systemSymbolName: "lock.display")
+        self.menuKittyGraphics?.setImageIfDesired(systemSymbolName: "photo")
+        self.menuTerminalAudio?.setImageIfDesired(systemSymbolName: "music.note")
         self.menuNewWindow?.setImageIfDesired(systemSymbolName: "macwindow.badge.plus")
         self.menuNewTab?.setImageIfDesired(systemSymbolName: "macwindow")
         self.menuSplitRight?.setImageIfDesired(systemSymbolName: "rectangle.righthalf.inset.filled")
@@ -1375,6 +1389,14 @@ extension AppDelegate: NSMenuItemValidation {
         switch item.action {
         case #selector(setAsDefaultTerminal(_:)):
             return NSWorkspace.shared.defaultTerminal != Bundle.main.bundleURL
+
+        case #selector(toggleKittyGraphics(_:)):
+            item.state = ghostty.config.kittyGraphics ? .on : .off
+            return true
+
+        case #selector(toggleTerminalAudio(_:)):
+            item.state = ghostty.config.terminalAudio ? .on : .off
+            return true
 
         case #selector(floatOnTop(_:)),
             #selector(useAsDefault(_:)):

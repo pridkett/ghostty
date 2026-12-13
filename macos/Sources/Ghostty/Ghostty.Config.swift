@@ -37,8 +37,12 @@ extension Ghostty {
             self.config = config
         }
 
-        convenience init(at path: String? = nil, finalize: Bool = true) {
-            self.init(config: Self.loadConfig(at: path, finalize: finalize))
+        convenience init(
+            at path: String? = nil,
+            finalize: Bool = true,
+            overrides: ProtocolOverrides = .init()
+        ) {
+            self.init(config: Self.loadConfig(at: path, finalize: finalize, overrides: overrides))
         }
 
         convenience init(clone config: ghostty_config_t) {
@@ -57,7 +61,12 @@ extension Ghostty {
         /// - Parameters:
         ///   - path: An optional preferred config file path. Pass `nil` to load the default configuration files.
         ///   - finalize: Whether to finalize the configuration to populate default values.
-        static func loadConfig(at path: String?, finalize: Bool) -> ghostty_config_t? {
+        ///   - overrides: Protocol settings that take precedence over the loaded configuration.
+        static func loadConfig(
+            at path: String?,
+            finalize: Bool,
+            overrides: ProtocolOverrides = .init()
+        ) -> ghostty_config_t? {
             // Initialize the global configuration.
             guard let cfg = ghostty_config_new() else {
                 logger.critical("ghostty_config_new failed")
@@ -78,6 +87,7 @@ extension Ghostty {
             }
 
             ghostty_config_load_recursive_files(cfg)
+            overrides.apply(to: cfg)
 
             // TODO: we'd probably do some config loading here... for now we'd
             // have to do this synchronously. When we support config updating we can do
@@ -657,6 +667,28 @@ extension Ghostty {
             guard let ptr = v else { return defaultValue }
             let str = String(cString: ptr)
             return AutoUpdateChannel(rawValue: str) ?? defaultValue
+        }
+
+        /// True if the Kitty graphics protocol is enabled.
+        var kittyGraphics: Bool {
+            guard let config = self.config else { return true }
+            return Self.imageStorageLimit(of: config) != 0
+        }
+
+        static func imageStorageLimit(of config: ghostty_config_t) -> UInt32 {
+            var v: UInt32 = 0
+            let key = "image-storage-limit"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
+        }
+
+        /// True if the Terminal Audio Protocol is enabled.
+        var terminalAudio: Bool {
+            guard let config = self.config else { return true }
+            var v = false
+            let key = "audio-protocol"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
         }
 
         var autoSecureInput: Bool {

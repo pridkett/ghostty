@@ -53,6 +53,8 @@
                 <outlet property="menuResetFontSize" destination="Jah-MY-aLX" id="ger-qM-wrm"/>
                 <outlet property="menuReturnToDefaultSize" destination="Gbx-Vi-OGC" id="po9-qC-Iz6"/>
                 <outlet property="menuScrollToSelection" destination="1rN-4k-Dz3" id="aRr-aT-oe3"/>
+                <outlet property="menuKittyGraphics" destination="tAp-Kg-001" id="tAp-Kg-003"/>
+                <outlet property="menuTerminalAudio" destination="tAp-Ta-001" id="tAp-Ta-003"/>
                 <outlet property="menuSecureInput" destination="oC6-w4-qI7" id="PCc-pe-Mda"/>
                 <outlet property="menuSelectAll" destination="q2h-lq-e4r" id="s98-r1-Jcv"/>
                 <outlet property="menuSelectSplitAbove" destination="0yU-hC-8xF" id="aPc-lS-own"/>
@@ -110,6 +112,18 @@
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="toggleSecureInput:" target="bbz-4X-AYv" id="vWx-z8-5Sy"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Kitty Graphics" id="tAp-Kg-001">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="toggleKittyGraphics:" target="bbz-4X-AYv" id="tAp-Kg-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Terminal Audio" id="tAp-Ta-001">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="toggleTerminalAudio:" target="bbz-4X-AYv" id="tAp-Ta-002"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Make Ghostty TAP the Default Terminal" id="b1t-oB-7MI" userLabel="Set Ghostty as Default Terminal App">

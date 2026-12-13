@@ -47,7 +47,7 @@ extension Ghostty {
         init(configPath: String? = nil) {
             self.configPath = configPath
             // Initialize the global configuration.
-            self.config = Config(at: configPath)
+            self.config = Config(at: configPath, overrides: .init(from: .ghostty))
             guard let cConfig = self.config.config else {
                 readiness = .error
                 return
@@ -151,7 +151,7 @@ extension Ghostty {
             }
 
             // Hard or full updates have to reload the full configuration
-            let newConfig = Config(at: configPath)
+            let newConfig = Config(at: configPath, overrides: .init(from: .ghostty))
             guard newConfig.loaded else {
                 Ghostty.logger.warning("failed to reload configuration")
                 return
@@ -171,13 +171,21 @@ extension Ghostty {
             // Hard or full updates have to reload the full configuration.
             // NOTE: We never set this on self.config because this is a surface-only
             // config. We free it after the call.
-            let newConfig = Config(at: configPath)
+            let newConfig = Config(at: configPath, overrides: .init(from: .ghostty))
             guard newConfig.loaded else {
                 Ghostty.logger.warning("failed to reload configuration")
                 return
             }
 
             ghostty_surface_update_config(surface, newConfig.config!)
+        }
+
+        /// Change which protocols are enabled for all terminals, and remember it.
+        func updateProtocolOverrides(_ body: (inout ProtocolOverrides) -> Void) {
+            var overrides = ProtocolOverrides(from: .ghostty)
+            body(&overrides)
+            overrides.save(to: .ghostty)
+            reloadConfig()
         }
 
         /// Request that the given surface is closed. This will trigger the full normal surface close event

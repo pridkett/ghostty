@@ -84,6 +84,18 @@ export fn ghostty_config_load_recursive_files(self: *Config) void {
     };
 }
 
+/// Load configuration from a string in the config file format. This takes
+/// precedence over everything loaded before it.
+export fn ghostty_config_load_string(
+    self: *Config,
+    str: [*]const u8,
+    len: usize,
+) void {
+    self.loadString(global.alloc(), str[0..len]) catch |err| {
+        log.err("error loading config from string err={}", .{err});
+    };
+}
+
 export fn ghostty_config_finalize(self: *Config) void {
     self.finalize() catch |err| {
         log.err("error finalizing config err={}", .{err});

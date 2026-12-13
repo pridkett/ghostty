@@ -4604,6 +4604,62 @@ pub fn loadRecursiveFiles(self: *Config, alloc_gpa: Allocator) !void {
     }
 }
 
+/// Load configuration from a string in the config file format, on top of
+/// everything loaded so far. The apprt uses this for settings it manages
+/// itself. This must be called before finalize.
+pub fn loadString(self: *Config, alloc_gpa: Allocator, str: []const u8) !void {
+    const arena_alloc = self._arena.?.allocator();
+
+    // As in loadRecursiveFiles, our values must come before any "-e" in the
+    // replay steps or a replay would make them part of the command.
+    const e_idx = for (self._replay_steps.items, 0..) |step, i| {
+        if (step == .@"-e") break i;
+    } else self._replay_steps.items.len;
+    const suffix = try alloc_gpa.dupe(
+        Replay.Step,
+        self._replay_steps.items[e_idx..],
+    );
+    defer alloc_gpa.free(suffix);
+    self._replay_steps.shrinkRetainingCapacity(e_idx);
+
+    var reader: std.Io.Reader = .fixed(str);
+    var iter: cli.args.LineIterator = .{ .r = &reader };
+    const result = self.loadIter(alloc_gpa, &iter);
+    try self._replay_steps.appendSlice(arena_alloc, suffix);
+    return result;
+}
+
+test "loadString overrides earlier values and survives a replay with -e" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var cfg = try Config.default(alloc);
+    defer cfg.deinit();
+    var it: TestIterator = .{ .data = &.{
+        "--audio-protocol=true",
+        "--image-storage-limit=123",
+        "-e",
+        "foo",
+        "bar",
+    } };
+    try cfg.loadIter(alloc, &it);
+    try cfg.loadString(alloc, "audio-protocol = false\nimage-storage-limit = 0\n");
+
+    var replayed = try cfg.cloneEmpty(alloc);
+    defer replayed.deinit();
+    var replay = Replay.iterator(cfg._replay_steps.items, &replayed);
+    try replayed.loadIter(alloc, &replay);
+
+    for ([_]*const Config{ &cfg, &replayed }) |config| {
+        try testing.expect(!config.@"audio-protocol");
+        try testing.expectEqual(0, config.@"image-storage-limit");
+        const command = config.@"initial-command".?.direct;
+        try testing.expectEqual(2, command.len);
+        try testing.expectEqualStrings("foo", command[0]);
+        try testing.expectEqualStrings("bar", command[1]);
+    }
+}
+
 /// Get the arena allocator associated with the configuration.
 pub fn arenaAlloc(self: *Config) Allocator {
     return self._arena.?.allocator();
