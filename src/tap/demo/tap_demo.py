@@ -12,7 +12,7 @@ fade-in, fires CUE.ogg on the effects bus a few times (the music keeps
 playing), then fades the music out. Files must be Ogg Opus at 48 kHz, for
 example `ffmpeg -i in.wav -c:a libopus -b:a 64k out.ogg`.
 
-Enable the protocol first with `audio-protocol = true` in Ghostty's config.
+Ghostty TAP has the protocol on unless its config sets `audio-protocol = false`.
 Set TAP_DEMO_LOG to a file path to also record results there.
 """
 

@@ -3366,10 +3366,10 @@ keybind: Keybinds = .{},
 /// programs that probe for support see none.
 ///
 /// Any program writing to the terminal, including a remote host, can play
-/// sound while this is enabled.
+/// sound while this is enabled. Set this to false to prevent that.
 ///
-/// Only supported on macOS.
-@"audio-protocol": bool = false,
+/// The default is true. Only supported on macOS.
+@"audio-protocol": bool = true,
 
 /// Volume for `audio-protocol` sound, from 0.0 (silent) to 1.0 (full). It
 /// applies to every terminal.
