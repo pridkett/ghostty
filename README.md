@@ -1,3 +1,162 @@
+<h1>
+<p align="center">
+  <img src="macos/Assets.xcassets/AppIconImage.imageset/macOS-AppIcon-512px.png" alt="Ghostty TAP icon: the Ghostty ghost with music notes" width="128">
+  <br>Ghostty TAP
+</h1>
+  <p align="center">
+    A fork of <a href="https://github.com/ghostty-org/ghostty">Ghostty</a> that lets terminal programs play sound.
+    <br />
+    <a href="#whats-different">What's different</a>
+    ·
+    <a href="#install">Install</a>
+    ·
+    <a href="#using-it">Using it</a>
+    ·
+    <a href="#terminal-audio-protocol-support">Protocol support</a>
+    ·
+    <a href="#upstream-readme">Upstream README</a>
+  </p>
+</p>
+
+Ghostty TAP adds support for the
+[Terminal Audio Protocol](https://gist.github.com/sopyb/ec682c9dbb1899f70039b6e81b0b546c)
+(TAP), a draft by [@sopyb](https://github.com/sopyb). A program sends audio to
+the terminal as escape sequences, much as the Kitty graphics protocol does for
+images, and the terminal plays it. Because the sound travels with the text, it
+also works for programs running on another machine over SSH.
+
+This is a personal, experimental fork for macOS. It isn't affiliated with or
+supported by the Ghostty project, so please don't report its problems there.
+
+## What's different
+
+- **Terminal audio.** Programs can upload clips and play, pause, loop, seek,
+  fade and mix them. The code is in [`src/tap`](src/tap).
+- **Menu toggles.** **Kitty Graphics** and **Terminal Audio** in the app menu
+  turn each protocol on or off in every open terminal. The choice is remembered.
+- **Its own identity.** The app has its own name, icon and bundle ID
+  (`com.mitchellh.ghostty.tap`), so it can be installed next to the official
+  Ghostty. Both read the same Ghostty configuration files.
+- **Installers.** There is a [Homebrew formula](Formula/ghostty-tap.rb) and an
+  [install script](macos/install-tap.sh).
+
+Everything else is Ghostty, and the
+[Ghostty documentation](https://ghostty.org/docs) applies.
+
+## Install
+
+There are no prebuilt downloads. Both methods build the app on your Mac, which
+takes a few minutes and needs the full Xcode, version 26 or later.
+
+### Homebrew
+
+```sh
+brew tap pridkett/ghostty https://github.com/pridkett/ghostty
+brew install --HEAD pridkett/ghostty/ghostty-tap
+ln -s "$(brew --prefix)/opt/ghostty-tap/Ghostty TAP.app" /Applications/
+```
+
+The first command needs the URL because this repository isn't named
+`homebrew-ghostty`. `--HEAD` builds the latest commit, as there are no tagged
+releases yet. If `/Applications` already has a copy of Ghostty TAP, remove it
+before running the last command.
+
+The formula also installs a `ghostty-tap` command, which doesn't clash with the
+official `ghostty`.
+
+To update:
+
+```sh
+brew update
+brew upgrade --fetch-HEAD pridkett/ghostty/ghostty-tap
+```
+
+### From a checkout
+
+```sh
+brew install zig gettext
+git clone https://github.com/pridkett/ghostty.git
+cd ghostty
+macos/install-tap.sh
+```
+
+The script builds the app and puts it in `/Applications`. Run it again after a
+`git pull` to update.
+
+Don't use **Check for Updates…** in the app. It looks for official Ghostty
+releases, not new versions of this fork.
+
+## Using it
+
+Audio is on by default. To check it from a clone of this repository, run this
+inside Ghostty TAP:
+
+```sh
+python3 src/tap/demo/tap_demo.py probe
+```
+
+To hear something, convert any audio file to Ogg Opus and play it:
+
+```sh
+ffmpeg -i song.mp3 -ar 48000 -c:a libopus -b:a 64k song.ogg
+python3 src/tap/demo/tap_demo.py play song.ogg
+```
+
+Two configuration options control audio:
+
+| Option                  | Default | Meaning                           |
+| ----------------------- | ------- | --------------------------------- |
+| `audio-protocol`        | `true`  | Let programs play sound.          |
+| `audio-protocol-volume` | `1.0`   | Volume, from 0.0 (silent) to 1.0. |
+
+The official Ghostty doesn't know these options. If you use both apps, pass
+them on the command line instead of adding them to the shared configuration
+file, for example `ghostty-tap --audio-protocol-volume=0.5`. Once you have used
+a menu toggle, it takes precedence over `audio-protocol`.
+
+> [!WARNING]
+>
+> While audio is on, anything that writes to the terminal can play sound,
+> including a remote host or a file you `cat`.
+
+## Terminal Audio Protocol support
+
+TAP is still a draft, and this fork implements part of it:
+
+| Feature                                               | Status |
+| ----------------------------------------------------- | :----: |
+| Support query (`a=q`) and stream state (`a=q,i=…`)    |   ✅   |
+| Inline transmission (`t=d`), including over SSH       |   ✅   |
+| `raw/s16le` at 44.1 or 48 kHz, mono or stereo         |   ✅   |
+| Play, pause, stop, seek, volume, loop and delete      |   ✅   |
+| Files and shared memory (`t=f`, `t=t`, `t=s`)         |   ❌   |
+| Playing a stream while it is still arriving           |   ❌   |
+| Pausing when the program switches to the other screen |   ❌   |
+| Stopping sound on a terminal reset (`ESC c`)          |   ❌   |
+| Sound on Linux and FreeBSD                            |   ❌   |
+
+A clip starts once its last chunk has arrived, and can be up to 4 MiB as sent
+(before base64 encoding).
+
+It also has two additions that aren't in the draft. Programs can detect them
+from the reply to `a=q`:
+
+- **Ogg Opus clips**, advertised as `s=ogg/opus`. These are far smaller than
+  raw audio, which matters over a network.
+- **Mixing**, advertised as `x=rg-mix-1`. The draft plays one stream at a time.
+  This adds two buses, so that sound effects can play over music:
+
+  | Key | Used with | Meaning                                                                                       |
+  | --- | --------- | --------------------------------------------------------------------------------------------- |
+  | `b` | `a=t`     | Bus: `0` for effects (the default) or `1` for music. One stream plays at a time on each.      |
+  | `F` | `a=p`     | Fade, in milliseconds, for the play, pause or stop in the same command. The maximum is 10000. |
+
+---
+
+## Upstream README
+
+The rest of this file is the README of the official Ghostty project.
+
 <!-- LOGO -->
 <h1>
 <p align="center">
