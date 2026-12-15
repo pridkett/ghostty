@@ -5,6 +5,12 @@
 # Usage: macos/install-tap.sh [extra zig build args...]
 #
 # Set INSTALL_DIR to install somewhere other than /Applications.
+#
+# macOS ties privacy permissions (Full Disk Access, Accessibility, ...) to the
+# app's signature. An ad hoc signature changes with every build, so the app is
+# signed with the first Apple Development certificate in the keychain, if any,
+# for permissions to survive updates. Set CODESIGN_IDENTITY to a certificate
+# name or hash to use another one, or to "-" to keep the ad hoc signature.
 
 set -euo pipefail
 
@@ -15,6 +21,12 @@ built="macos/build/ReleaseLocal/$app"
 install_dir="${INSTALL_DIR:-/Applications}"
 dest="$install_dir/$app"
 
+identity="${CODESIGN_IDENTITY:-}"
+if [ -z "$identity" ]; then
+  identity="$(security find-identity -v -p codesigning |
+    awk '/"Apple Development: / && !found { print $2; found = 1 }')"
+fi
+
 zig build -Doptimize=ReleaseFast -Dxcframework-target=native "$@"
 codesign --verify --deep --strict "$built"
 
@@ -23,6 +35,27 @@ codesign --verify --deep --strict "$built"
 stage="$(mktemp -d "$install_dir/.ghostty-tap.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 ditto "$built" "$stage/new.app"
+
+if [ -n "$identity" ] && [ "$identity" != "-" ]; then
+  # Inside out, because each signature seals the code nested in it.
+  sparkle="Contents/Frameworks/Sparkle.framework"
+  for path in \
+    "$sparkle/Versions/B/XPCServices/Downloader.xpc" \
+    "$sparkle/Versions/B/XPCServices/Installer.xpc" \
+    "$sparkle/Versions/B/Updater.app" \
+    "$sparkle/Versions/B/Autoupdate" \
+    "$sparkle" \
+    "Contents/PlugIns/DockTilePlugin.plugin" \
+    ""; do
+    codesign --force --sign "$identity" --timestamp=none \
+      --preserve-metadata=identifier,entitlements,flags "$stage/new.app/$path"
+  done
+  codesign --verify --deep --strict "$stage/new.app"
+else
+  echo "warning: the app has an ad hoc signature, so macOS will forget its" >&2
+  echo "privacy permissions (such as Full Disk Access) on every update." >&2
+fi
+
 if [ -e "$dest" ]; then mv "$dest" "$stage/old.app"; fi
 if ! mv "$stage/new.app" "$dest"; then
   if [ -e "$stage/old.app" ]; then mv "$stage/old.app" "$dest"; fi
