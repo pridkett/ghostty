@@ -37,7 +37,7 @@ supported by the Ghostty project, so please don't report its problems there.
 - **Its own identity.** The app has its own name, icon and bundle ID
   (`com.mitchellh.ghostty.tap`), so it can be installed next to the official
   Ghostty. Both read the same Ghostty configuration files.
-- **Installers.** There is a [Homebrew formula](Formula/ghostty-tap.rb) and an
+- **Installers.** There is a [Homebrew formula](https://github.com/pridkett/homebrew-tap/blob/main/Formula/ghostty-tap.rb) and an
   [install script](macos/install-tap.sh).
 
 Everything else is Ghostty, and the
@@ -46,20 +46,23 @@ Everything else is Ghostty, and the
 ## Install
 
 There are no prebuilt downloads. Both methods build the app on your Mac, which
-takes a few minutes and needs the full Xcode, version 26 or later.
+takes a few minutes and needs the full Xcode, version 26 or later, with its
+Metal Toolchain:
+
+```sh
+xcodebuild -downloadComponent MetalToolchain
+```
 
 ### Homebrew
 
 ```sh
-brew tap pridkett/ghostty https://github.com/pridkett/ghostty
-brew install --HEAD pridkett/ghostty/ghostty-tap
+brew install pridkett/tap/ghostty-tap
 ln -s "$(brew --prefix)/opt/ghostty-tap/Ghostty TAP.app" /Applications/
 ```
 
-The first command needs the URL because this repository isn't named
-`homebrew-ghostty`. `--HEAD` builds the latest commit, as there are no tagged
-releases yet. If `/Applications` already has a copy of Ghostty TAP, remove it
-before running the last command.
+If `/Applications` already has a copy of Ghostty TAP, remove it before running
+the last command. To build the latest commit instead of the latest release, add
+`--HEAD` to `brew install`.
 
 The formula also installs a `ghostty-tap` command, which doesn't clash with the
 official `ghostty`.
@@ -68,7 +71,7 @@ To update:
 
 ```sh
 brew update
-brew upgrade --fetch-HEAD pridkett/ghostty/ghostty-tap
+brew upgrade pridkett/tap/ghostty-tap
 ```
 
 ### From a checkout
