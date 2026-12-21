@@ -111,6 +111,9 @@ struct TerminalCommandPaletteView: View {
             toggle("Terminal Audio", icon: "music.note", enabled: config.terminalAudio) {
                 appDelegate.toggleTerminalAudio(appDelegate)
             },
+            toggle("ANSI Music", icon: "pianokeys", enabled: config.ansiMusic) {
+                appDelegate.toggleANSIMusic(appDelegate)
+            },
         ]
     }
 

@@ -691,6 +691,15 @@ extension Ghostty {
             return v
         }
 
+        /// True if programs may play ANSI music.
+        var ansiMusic: Bool {
+            guard let config = self.config else { return true }
+            var v = false
+            let key = "ansi-music"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
+        }
+
         var autoSecureInput: Bool {
             guard let config = self.config else { return true }
             var v = false

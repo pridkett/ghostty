@@ -8,6 +8,7 @@ extension Ghostty {
     struct ProtocolOverrides: Equatable {
         private static let kittyGraphicsKey = "ProtocolKittyGraphics"
         private static let terminalAudioKey = "ProtocolTerminalAudio"
+        private static let ansiMusicKey = "ProtocolANSIMusic"
 
         /// The `image-storage-limit` used to enable graphics when the configuration
         /// disables them. This matches the default of that option.
@@ -15,20 +16,24 @@ extension Ghostty {
 
         var kittyGraphics: Bool?
         var terminalAudio: Bool?
+        var ansiMusic: Bool?
 
-        init(kittyGraphics: Bool? = nil, terminalAudio: Bool? = nil) {
+        init(kittyGraphics: Bool? = nil, terminalAudio: Bool? = nil, ansiMusic: Bool? = nil) {
             self.kittyGraphics = kittyGraphics
             self.terminalAudio = terminalAudio
+            self.ansiMusic = ansiMusic
         }
 
         init(from defaults: UserDefaults) {
             kittyGraphics = defaults.object(forKey: Self.kittyGraphicsKey) as? Bool
             terminalAudio = defaults.object(forKey: Self.terminalAudioKey) as? Bool
+            ansiMusic = defaults.object(forKey: Self.ansiMusicKey) as? Bool
         }
 
         func save(to defaults: UserDefaults) {
             defaults.set(kittyGraphics, forKey: Self.kittyGraphicsKey)
             defaults.set(terminalAudio, forKey: Self.terminalAudioKey)
+            defaults.set(ansiMusic, forKey: Self.ansiMusicKey)
         }
 
         /// Apply the overrides to a configuration that is loaded but not yet finalized.
@@ -46,6 +51,10 @@ extension Ghostty {
 
             if let terminalAudio {
                 lines.append("audio-protocol = \(terminalAudio)")
+            }
+
+            if let ansiMusic {
+                lines.append("ansi-music = \(ansiMusic)")
             }
 
             guard !lines.isEmpty else { return }

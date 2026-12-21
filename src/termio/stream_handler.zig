@@ -145,6 +145,7 @@ pub const StreamHandler = struct {
     /// so unknown capture is on only while the protocol is enabled.
     pub fn configureAudio(self: *StreamHandler, config: *const termio.DerivedConfig) void {
         self.audio.configure(config.audio_protocol, config.audio_protocol_volume);
+        self.audio.configureMusic(config.ansi_music);
         self.apc.unknown_max_bytes = if (self.audio.enabled) tap.max_apc_bytes else 0;
     }
 

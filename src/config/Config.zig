@@ -3375,6 +3375,25 @@ keybind: Keybinds = .{},
 /// applies to every terminal.
 @"audio-protocol-volume": f64 = 1.0,
 
+/// Let programs play ANSI music on a simulated PC speaker, as BBS terminals
+/// did. Two forms are recognized:
+///
+///   * SyncTERM ANSI music: `ESC [ |`, then a music string in the language
+///     of BASIC's `PLAY` statement (such as `T120 L8 O4 CDEFG`), then `^N`
+///     (0x0E).
+///   * DECPS, the VT520 play sound sequence: `ESC [ vol ; dur ; note... , ~`.
+///
+/// The older `ESC [ M` music form is not recognized, because that sequence
+/// is also Delete Line. When this is false, these sequences are handled as
+/// they would be without it: a music string is shown as text.
+///
+/// Music plays at the `audio-protocol-volume` volume. Any program writing
+/// to the terminal, including a remote host, can play music while this is
+/// enabled.
+///
+/// The default is true. Only supported on macOS.
+@"ansi-music": bool = true,
+
 /// Control the in-app notifications that Ghostty shows.
 ///
 /// On Linux (GTK), in-app notifications show up as toasts. Toasts appear

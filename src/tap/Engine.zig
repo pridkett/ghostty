@@ -10,8 +10,20 @@ const Engine = @This();
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const mml = @import("mml.zig");
 
-pub const sample_rate = 48000;
+pub const sample_rate = mml.sample_rate;
+
+pub const Note = mml.Note;
+
+/// The notes a speaker queues before it drops new ones.
+pub const speaker_queue = 4096;
+
+/// The level of a full-volume speaker note. A square wave is loud.
+const speaker_level = 0.25;
+
+/// Attack and release of each speaker note, short enough to stay crisp.
+const speaker_ramp = 48; // 1 ms
 
 /// The loop count that repeats forever (TAP `L=4294967295`).
 pub const forever = std.math.maxInt(u32);
@@ -63,9 +75,67 @@ pub const Info = struct {
 
 pub const ControlError = error{ NotFound, InvalidSeek };
 
+/// A terminal's PC-speaker voice for ANSI music: a queue of notes that is
+/// synthesized as it plays, so a long tune costs no memory.
+const Speaker = struct {
+    owner: u32,
+    /// A ring of `speaker_queue` notes.
+    notes: []Note,
+    head: usize = 0,
+    len: usize = 0,
+    /// Frames played of the note at `head`.
+    pos: u32 = 0,
+    phase: f32 = 0,
+
+    fn mix(self: *Speaker, out: []f32, master: f32) void {
+        const frames = out.len / 2;
+        var f: usize = 0;
+        while (f < frames and self.len > 0) : (f += 1) {
+            const n = self.notes[self.head];
+            if (self.pos < n.sound) {
+                const dt = n.hz / sample_rate;
+                const ramp = @min(self.pos, n.sound - self.pos, speaker_ramp);
+                const env = @as(f32, @floatFromInt(ramp)) / speaker_ramp;
+                const v = square(self.phase, dt) * n.amplitude * speaker_level * env * master;
+                out[f * 2] += v;
+                out[f * 2 + 1] += v;
+                self.phase += dt;
+                if (self.phase >= 1) self.phase -= 1;
+            }
+            self.pos += 1;
+            if (self.pos >= n.frames) {
+                self.pos = 0;
+                self.phase = 0;
+                self.head = (self.head + 1) % self.notes.len;
+                self.len -= 1;
+            }
+        }
+    }
+
+    /// A square wave with PolyBLEP corners, so high notes do not alias.
+    fn square(t: f32, dt: f32) f32 {
+        const naive: f32 = if (t < 0.5) 1 else -1;
+        const t2 = if (t < 0.5) t + 0.5 else t - 0.5;
+        return naive + blep(t, dt) - blep(t2, dt);
+    }
+
+    fn blep(t: f32, dt: f32) f32 {
+        if (t < dt) {
+            const x = t / dt;
+            return x + x - x * x - 1;
+        }
+        if (t > 1 - dt) {
+            const x = (t - 1) / dt;
+            return x * x + x + x + 1;
+        }
+        return 0;
+    }
+};
+
 alloc: Allocator,
 lock: SpinLock = .{},
 streams: std.ArrayList(*Stream) = .empty,
+speakers: std.ArrayList(*Speaker) = .empty,
 master: f32 = 1,
 
 pub fn init(alloc: Allocator) Engine {
@@ -75,6 +145,8 @@ pub fn init(alloc: Allocator) Engine {
 pub fn deinit(self: *Engine) void {
     for (self.streams.items) |s| self.destroy(s);
     self.streams.deinit(self.alloc);
+    for (self.speakers.items) |s| self.destroySpeaker(s);
+    self.speakers.deinit(self.alloc);
 }
 
 /// Set the app-wide volume, 0 to 1.
@@ -170,6 +242,75 @@ pub fn removeOwner(self: *Engine, owner: u32) void {
         }
     }
     for (removed.items) |s| self.destroy(s);
+
+    const speaker = speaker: {
+        self.lock.lock();
+        defer self.lock.unlock();
+        for (self.speakers.items, 0..) |s, i| {
+            if (s.owner == owner) break :speaker self.speakers.swapRemove(i);
+        }
+        break :speaker null;
+    };
+    if (speaker) |s| self.destroySpeaker(s);
+}
+
+/// Queue notes on an owner's speaker, after any it is still playing.
+/// Notes past `speaker_queue` waiting are dropped.
+pub fn speak(self: *Engine, owner: u32, notes: []const Note) Allocator.Error!void {
+    if (notes.len == 0) return;
+    {
+        self.lock.lock();
+        defer self.lock.unlock();
+        if (self.findSpeaker(owner)) |s| return queueNotes(s, notes);
+    }
+
+    const s = try self.alloc.create(Speaker);
+    errdefer self.alloc.destroy(s);
+    s.* = .{ .owner = owner, .notes = try self.alloc.alloc(Note, speaker_queue) };
+    errdefer self.alloc.free(s.notes);
+
+    try self.lockWithRoom(*Speaker, &self.speakers);
+    defer self.lock.unlock();
+    // Only this owner's termio thread adds its speaker, so it is not there.
+    self.speakers.appendAssumeCapacity(s);
+    queueNotes(s, notes);
+}
+
+/// Stop an owner's speaker and drop its queued notes.
+pub fn hush(self: *Engine, owner: u32) void {
+    self.lock.lock();
+    defer self.lock.unlock();
+    const s = self.findSpeaker(owner) orelse return;
+    s.len = 0;
+    s.pos = 0;
+}
+
+/// Whether an owner's speaker has notes left to play.
+pub fn speaking(self: *Engine, owner: u32) bool {
+    self.lock.lock();
+    defer self.lock.unlock();
+    const s = self.findSpeaker(owner) orelse return false;
+    return s.len > 0;
+}
+
+fn queueNotes(s: *Speaker, notes: []const Note) void {
+    for (notes) |n| {
+        if (s.len == s.notes.len) return;
+        s.notes[(s.head + s.len) % s.notes.len] = n;
+        s.len += 1;
+    }
+}
+
+fn findSpeaker(self: *Engine, owner: u32) ?*Speaker {
+    for (self.speakers.items) |s| {
+        if (s.owner == owner) return s;
+    }
+    return null;
+}
+
+fn destroySpeaker(self: *Engine, s: *Speaker) void {
+    self.alloc.free(s.notes);
+    self.alloc.destroy(s);
 }
 
 /// Apply TAP `a=p` keys to a stream.
@@ -252,6 +393,8 @@ pub fn render(self: *Engine, out: []f32) void {
             }
         }
     }
+
+    for (self.speakers.items) |s| s.mix(out, self.master);
 
     for (out) |*v| v.* = std.math.clamp(v.*, -1, 1);
 }
@@ -383,6 +526,48 @@ test "loads from many threads" {
     for (0..1000) |_| e.render(&out);
     for (threads) |t| t.join();
     try std.testing.expectEqual(@as(usize, 4 * 199), e.streams.items.len);
+}
+
+test "speaker plays queued notes in order then stops" {
+    const alloc = std.testing.allocator;
+    var e: Engine = .init(alloc);
+    defer e.deinit();
+
+    // 440 Hz for 100 frames, then a rest, then 880 Hz.
+    try e.speak(7, &.{
+        .{ .hz = 440, .sound = 100, .frames = 120 },
+        .{ .hz = 0, .sound = 0, .frames = 80 },
+    });
+    try e.speak(7, &.{.{ .hz = 880, .sound = 100, .frames = 100 }});
+    try std.testing.expect(e.speaking(7));
+    try std.testing.expect(!e.speaking(8));
+
+    var out: [600]f32 = undefined; // 300 frames
+    e.render(&out);
+    // Sounding mid-note, silent in the gap and the rest, sounding again.
+    try std.testing.expect(@abs(out[50 * 2]) > 0.2);
+    try std.testing.expectEqual(@as(f32, 0), out[110 * 2]);
+    try std.testing.expectEqual(@as(f32, 0), out[150 * 2]);
+    try std.testing.expect(@abs(out[250 * 2]) > 0.2);
+    try std.testing.expect(!e.speaking(7));
+
+    try e.speak(7, &.{.{ .hz = 440, .sound = 100, .frames = 100 }});
+    e.hush(7);
+    e.render(&out);
+    try std.testing.expectEqual(@as(f32, 0), out[50 * 2]);
+
+    e.removeOwner(7);
+    try std.testing.expectEqual(@as(usize, 0), e.speakers.items.len);
+}
+
+test "speaker queue drops notes when full" {
+    const alloc = std.testing.allocator;
+    var e: Engine = .init(alloc);
+    defer e.deinit();
+
+    const notes: [speaker_queue + 10]Note = @splat(.{ .hz = 0, .sound = 0, .frames = 1 });
+    try e.speak(1, &notes);
+    try std.testing.expectEqual(@as(usize, speaker_queue), e.speakers.items[0].len);
 }
 
 test "owners are isolated" {

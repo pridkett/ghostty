@@ -13,6 +13,7 @@ const posix = std.posix;
 const termio = @import("../termio.zig");
 const StreamHandler = @import("stream_handler.zig").StreamHandler;
 const terminalpkg = @import("../terminal/main.zig");
+const tap = @import("../tap/main.zig");
 const global = @import("../global.zig");
 const xev = global.xev;
 const renderer = @import("../renderer.zig");
@@ -197,6 +198,7 @@ pub const DerivedConfig = struct {
     xt_checksum_extension: terminalpkg.xt_checksum.Flags,
     audio_protocol: bool,
     audio_protocol_volume: f64,
+    ansi_music: bool,
     conditional_state: configpkg.ConditionalState,
 
     pub fn init(
@@ -238,6 +240,7 @@ pub const DerivedConfig = struct {
             .xt_checksum_extension = xtChecksumFlags(config.@"vt-xt-checksum-extension"),
             .audio_protocol = config.@"audio-protocol",
             .audio_protocol_volume = config.@"audio-protocol-volume",
+            .ansi_music = config.@"ansi-music",
             .conditional_state = config._conditional_state,
 
             // This has to be last so that we copy AFTER the arena allocations
@@ -744,6 +747,24 @@ fn processOutputLocked(self: *Termio, buf: []const u8) void {
     // process a byte at a time alternating between the inspector handler
     // and the termio handler. This is very slow compared to our optimizations
     // below but at least users only pay for it if they're using the inspector.
+    // ANSI music is taken out of the output before the stream sees it.
+    // See src/tap/ansi_music.zig.
+    const audio = &self.terminal_stream.handler.audio;
+    if (audio.music) {
+        audio.music_filter.feed(buf, MusicSink{ .termio = self });
+    } else {
+        self.feedStream(buf);
+    }
+
+    // If our stream handling caused messages to be sent to the mailbox
+    // thread, then we need to wake it up so that it processes them.
+    if (self.terminal_stream.handler.termio_messaged) {
+        self.terminal_stream.handler.termio_messaged = false;
+        self.mailbox.notify();
+    }
+}
+
+fn feedStream(self: *Termio, buf: []const u8) void {
     if (self.renderer_state.inspector) |insp| {
         for (buf, 0..) |byte, i| {
             insp.recordPtyRead(
@@ -759,14 +780,33 @@ fn processOutputLocked(self: *Termio, buf: []const u8) void {
     } else {
         self.terminal_stream.nextSlice(buf);
     }
-
-    // If our stream handling caused messages to be sent to the mailbox
-    // thread, then we need to wake it up so that it processes them.
-    if (self.terminal_stream.handler.termio_messaged) {
-        self.terminal_stream.handler.termio_messaged = false;
-        self.mailbox.notify();
-    }
 }
+
+/// Where the ANSI music filter sends what it finds.
+const MusicSink = struct {
+    termio: *Termio,
+
+    pub fn pass(self: MusicSink, bytes: []const u8) void {
+        self.termio.feedStream(bytes);
+    }
+
+    pub fn music(self: MusicSink, text: []const u8) void {
+        self.endSequence();
+        self.termio.terminal_stream.handler.audio.playMusic(text);
+    }
+
+    pub fn tone(self: MusicSink, t: tap.MusicFilter.Tone) void {
+        self.endSequence();
+        self.termio.terminal_stream.handler.audio.playTone(t);
+    }
+
+    /// The filter removed an ESC that would have ended any sequence or
+    /// string the stream is in. CAN ends it the same way.
+    fn endSequence(self: MusicSink) void {
+        const stream = &self.termio.terminal_stream;
+        if (stream.parser.state != .ground) stream.next(0x18);
+    }
+};
 
 /// Sends a DSR response for the current color scheme to the pty.
 /// Record a Kitty clipboard protocol session grant so future requests

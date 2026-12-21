@@ -5,9 +5,13 @@
 //! `rg-mix-1` extension (effects and music buses, fades) and `ogg/opus`
 //! clips, as Renegade BBS uses them. Programs send `ESC _ A ... ESC \`.
 //!
+//! It also plays ANSI music: SyncTERM's `CSI | ... ^N` music strings and
+//! DECPS, on a PC-speaker voice (see ansi_music.zig and mml.zig).
+//!
 //! Everything lives in this directory. The rest of Ghostty touches it in
-//! three places: the stream handler forwards `A` APCs to a `Session`, the
-//! termio derived config carries the `audio-protocol*` options, and the
+//! four places: the stream handler forwards `A` APCs to a `Session`, termio
+//! runs output through the session's music filter, the termio derived
+//! config carries the `audio-protocol*` and `ansi-music` options, and the
 //! config defines them. Sound output is macOS only for now.
 const std = @import("std");
 const builtin = @import("builtin");
@@ -15,6 +19,8 @@ const builtin = @import("builtin");
 pub const command = @import("command.zig");
 pub const Engine = @import("Engine.zig");
 pub const Session = @import("Session.zig");
+pub const mml = @import("mml.zig");
+pub const MusicFilter = @import("ansi_music.zig");
 
 /// Whether this build can play sound.
 pub const supported = builtin.os.tag == .macos;
@@ -125,6 +131,8 @@ test {
     _ = command;
     _ = Engine;
     _ = Session;
+    _ = mml;
+    _ = MusicFilter;
 }
 
 test "pcm16 mono to stereo at 48 kHz" {

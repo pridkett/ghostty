@@ -40,6 +40,7 @@ class AppDelegate: NSObject,
     @IBOutlet private var menuSecureInput: NSMenuItem?
     @IBOutlet private var menuKittyGraphics: NSMenuItem?
     @IBOutlet private var menuTerminalAudio: NSMenuItem?
+    @IBOutlet private var menuANSIMusic: NSMenuItem?
     @IBOutlet private var menuQuit: NSMenuItem?
 
     @IBOutlet private var menuNewWindow: NSMenuItem?
@@ -1091,6 +1092,11 @@ class AppDelegate: NSObject,
         ghostty.updateProtocolOverrides { $0.terminalAudio = enabled }
     }
 
+    @IBAction func toggleANSIMusic(_ sender: Any) {
+        let enabled = !ghostty.config.ansiMusic
+        ghostty.updateProtocolOverrides { $0.ansiMusic = enabled }
+    }
+
     @IBAction func toggleQuickTerminal(_ sender: Any) {
         quickController.toggle()
     }
@@ -1219,6 +1225,7 @@ extension AppDelegate {
         self.menuSecureInput?.setImageIfDesired(systemSymbolName: "lock.display")
         self.menuKittyGraphics?.setImageIfDesired(systemSymbolName: "photo")
         self.menuTerminalAudio?.setImageIfDesired(systemSymbolName: "music.note")
+        self.menuANSIMusic?.setImageIfDesired(systemSymbolName: "pianokeys")
         self.menuNewWindow?.setImageIfDesired(systemSymbolName: "macwindow.badge.plus")
         self.menuNewTab?.setImageIfDesired(systemSymbolName: "macwindow")
         self.menuSplitRight?.setImageIfDesired(systemSymbolName: "rectangle.righthalf.inset.filled")
@@ -1396,6 +1403,10 @@ extension AppDelegate: NSMenuItemValidation {
 
         case #selector(toggleTerminalAudio(_:)):
             item.state = ghostty.config.terminalAudio ? .on : .off
+            return true
+
+        case #selector(toggleANSIMusic(_:)):
+            item.state = ghostty.config.ansiMusic ? .on : .off
             return true
 
         case #selector(floatOnTop(_:)),

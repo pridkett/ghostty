@@ -21,10 +21,17 @@ struct ProtocolOverridesTests {
         let defaults = try load("", .init())
         #expect(defaults.kittyGraphics)
         #expect(defaults.terminalAudio)
+        #expect(defaults.ansiMusic)
 
-        let off = try load("image-storage-limit = 0\naudio-protocol = false", .init())
+        let off = try load("image-storage-limit = 0\naudio-protocol = false\nansi-music = false", .init())
         #expect(!off.kittyGraphics)
         #expect(!off.terminalAudio)
+        #expect(!off.ansiMusic)
+    }
+
+    @Test func ansiMusicOverrideWinsOverConfig() throws {
+        #expect(!(try load("ansi-music = true", .init(ansiMusic: false))).ansiMusic)
+        #expect(try load("ansi-music = false", .init(ansiMusic: true)).ansiMusic)
     }
 
     @Test func overridesWinOverConfig() throws {

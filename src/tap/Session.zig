@@ -8,6 +8,8 @@ const Allocator = std.mem.Allocator;
 const tap = @import("main.zig");
 const command = @import("command.zig");
 const Engine = @import("Engine.zig");
+const mml = @import("mml.zig");
+pub const MusicFilter = @import("ansi_music.zig");
 
 const log = std.log.scoped(.tap);
 
@@ -44,6 +46,14 @@ volume: f32 = 1,
 owner: u32 = 0,
 uploads: std.AutoHashMapUnmanaged(u32, Upload) = .empty,
 
+/// ANSI music (`ansi-music`). Independent of TAP, but played by the same
+/// engine at the same volume.
+music: bool = false,
+music_state: mml.State = .{},
+/// Termio runs program output through this while `music` is on.
+music_filter: MusicFilter = .{},
+notes: std.ArrayList(mml.Note) = .empty,
+
 pub fn init(alloc: Allocator) Session {
     return .{ .alloc = alloc };
 }
@@ -51,6 +61,7 @@ pub fn init(alloc: Allocator) Session {
 pub fn deinit(self: *Session) void {
     self.reset();
     self.uploads.deinit(self.alloc);
+    self.notes.deinit(self.alloc);
 }
 
 /// Apply the `audio-protocol` options. Disabling stops this terminal's
@@ -61,6 +72,55 @@ pub fn configure(self: *Session, enabled: bool, volume: f64) void {
     self.enabled = on;
     self.volume = @floatCast(std.math.clamp(volume, 0, 1));
     if (tap.runningEngine()) |e| e.setMaster(self.volume);
+}
+
+/// Apply the `ansi-music` option. Disabling stops this terminal's music at
+/// once and forgets its tempo, octave and note length.
+pub fn configureMusic(self: *Session, enabled: bool) void {
+    const on = enabled and tap.supported;
+    if (self.music and !on) {
+        if (tap.runningEngine()) |e| e.hush(self.owner);
+        self.music_filter.reset();
+        self.music_state = .{};
+    }
+    self.music = on;
+}
+
+/// Play a SyncTERM ANSI music string, after any music still playing.
+pub fn playMusic(self: *Session, text: []const u8) void {
+    if (!self.music) return;
+    self.notes.clearRetainingCapacity();
+    mml.parse(self.alloc, &self.music_state, text, &self.notes) catch return;
+    self.speak();
+}
+
+/// Play a DECPS request: `duration` 32nds of a second for each note, note
+/// 1 being C5 and 0 a rest, at a volume from 0 (silent) to 7.
+pub fn playTone(self: *Session, tone: MusicFilter.Tone) void {
+    if (!self.music) return;
+    const frames = @as(u32, @min(tone.duration, 255)) * (Engine.sample_rate / 32);
+    if (frames == 0) return;
+    const amplitude = @as(f32, @floatFromInt(@min(tone.volume, 7))) / 7;
+
+    self.notes.clearRetainingCapacity();
+    for (tone.notes) |n| {
+        const hz: f32 = if (n == 0 or n > 25 or amplitude == 0) 0 else mml.noteHz(@intCast(48 + n - 1));
+        self.notes.append(self.alloc, .{
+            .hz = hz,
+            .sound = if (hz == 0) 0 else frames,
+            .frames = frames,
+            .amplitude = amplitude,
+        }) catch return;
+    }
+    self.speak();
+}
+
+fn speak(self: *Session) void {
+    if (self.notes.items.len == 0) return;
+    if (self.owner == 0) self.owner = tap.newOwner();
+    const engine = tap.sharedEngine() orelse return;
+    engine.setMaster(self.volume);
+    engine.speak(self.owner, self.notes.items) catch {};
 }
 
 /// Stop every stream and drop every upload of this terminal.
