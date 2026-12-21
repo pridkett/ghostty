@@ -79,8 +79,39 @@ struct TerminalCommandPaletteView: View {
         // Sort the rest. We replace ":" with a character that sorts before space
         // so that "Foo:" sorts before "Foo Bar:". Use sortKey as a tie-breaker
         // for stable ordering when titles are equal.
-        options.append(contentsOf: sortedTerminalPaletteOptions(jumpOptions + terminalOptions))
+        options.append(contentsOf: sortedTerminalPaletteOptions(
+            jumpOptions + protocolOptions + terminalOptions))
         return options
+    }
+
+    /// Toggles for the terminal protocols that can be switched on or off from the app menu.
+    private var protocolOptions: [CommandOption] {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return [] }
+        let config = appDelegate.ghostty.config
+
+        func toggle(
+            _ name: String,
+            icon: String,
+            enabled: Bool,
+            action: @escaping () -> Void
+        ) -> CommandOption {
+            CommandOption(
+                title: "Toggle \(name)",
+                description: "\(name) is \(enabled ? "on" : "off"). Turn it \(enabled ? "off" : "on").",
+                leadingIcon: icon,
+                badge: enabled ? "On" : "Off",
+                action: action
+            )
+        }
+
+        return [
+            toggle("Kitty Graphics", icon: "photo", enabled: config.kittyGraphics) {
+                appDelegate.toggleKittyGraphics(appDelegate)
+            },
+            toggle("Terminal Audio", icon: "music.note", enabled: config.terminalAudio) {
+                appDelegate.toggleTerminalAudio(appDelegate)
+            },
+        ]
     }
 
     /// Commands for installing or canceling available updates.
