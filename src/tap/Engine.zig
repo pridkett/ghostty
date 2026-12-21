@@ -100,10 +100,9 @@ pub fn load(
     const stream = try self.alloc.create(Stream);
     errdefer self.alloc.destroy(stream);
     stream.* = .{ .owner = owner, .id = id, .bus = bus, .pcm = pcm, .loops = loops };
-    try self.streams.ensureUnusedCapacity(self.alloc, 1);
 
     const old = old: {
-        self.lock.lock();
+        try self.lockWithRoom(*Stream, &self.streams);
         defer self.lock.unlock();
         const old = self.take(owner, id);
         self.streams.appendAssumeCapacity(stream);
@@ -111,6 +110,30 @@ pub fn load(
         break :old old;
     };
     if (old) |s| self.destroy(s);
+}
+
+/// Take the lock with room in `list` for one more item. The list may be
+/// read by `render` at any time, so it grows into a buffer allocated
+/// outside the lock and swapped in under it.
+fn lockWithRoom(self: *Engine, comptime T: type, list: *std.ArrayList(T)) Allocator.Error!void {
+    while (true) {
+        self.lock.lock();
+        if (list.items.len < list.capacity) return;
+        const capacity = list.capacity;
+        self.lock.unlock();
+
+        const buf = try self.alloc.alloc(T, @max(8, capacity * 2));
+        self.lock.lock();
+        const free = if (list.capacity == capacity) old: {
+            const old = list.allocatedSlice();
+            @memcpy(buf[0..list.items.len], list.items);
+            list.items.ptr = buf.ptr;
+            list.capacity = buf.len;
+            break :old old;
+        } else buf; // Another thread grew it first.
+        self.lock.unlock();
+        self.alloc.free(free);
+    }
 }
 
 /// Stop and free one stream. Returns false if it does not exist.
@@ -339,6 +362,27 @@ test "effects pause each other but not music" {
     try std.testing.expectEqual(PlayState.playing, e.info(1, 10).?.state);
     try std.testing.expectEqual(PlayState.paused, e.info(1, 20).?.state);
     try std.testing.expectEqual(PlayState.playing, e.info(1, 21).?.state);
+}
+
+test "loads from many threads" {
+    const alloc = std.heap.page_allocator;
+    var e: Engine = .init(alloc);
+    defer e.deinit();
+
+    const Loader = struct {
+        fn run(engine: *Engine, owner: u32) void {
+            for (1..200) |id| {
+                const pcm = testPcm(engine.alloc, 4, 0.1) catch return;
+                engine.load(owner, @intCast(id), .effects, pcm, 0, true) catch return;
+            }
+        }
+    };
+    var threads: [4]std.Thread = undefined;
+    for (&threads, 1..) |*t, owner| t.* = try std.Thread.spawn(.{}, Loader.run, .{ &e, @as(u32, @intCast(owner)) });
+    var out: [64]f32 = undefined;
+    for (0..1000) |_| e.render(&out);
+    for (threads) |t| t.join();
+    try std.testing.expectEqual(@as(usize, 4 * 199), e.streams.items.len);
 }
 
 test "owners are isolated" {
