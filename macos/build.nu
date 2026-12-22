@@ -29,4 +29,14 @@ def main [
         $"SYMROOT=($build_dir)"
         ...$skip_testing
         $action)
+
+    # Without a stable signature, macOS asks for permissions after every build.
+    if $action == "build" and $scheme == "Ghostty" {
+        let app = ($build_dir | path join $configuration "Ghostty TAP.app")
+        ^($env.FILE_PWD | path join "sign-app.sh") $app
+
+        # Launch Services remembers the signature that xcodebuild made, and
+        # refuses to open the app if it changed.
+        ^/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $app
+    }
 }
