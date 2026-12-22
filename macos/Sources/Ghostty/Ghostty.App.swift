@@ -728,6 +728,9 @@ extension Ghostty {
             case GHOSTTY_ACTION_COLOR_CHANGE:
                 colorChange(app, target: target, change: action.action.color_change)
 
+            case GHOSTTY_ACTION_TAB_COLOR:
+                tabColor(app, target: target, v: action.action.tab_color)
+
             case GHOSTTY_ACTION_RING_BELL:
                 ringBell(app, target: target)
 
@@ -2503,6 +2506,29 @@ extension Ghostty {
                 default:
                     assertionFailure()
                 }
+        }
+
+        private static func tabColor(
+            _ app: ghostty_app_t,
+            target: ghostty_target_s,
+            v: ghostty_action_tab_color_s) {
+            switch target.tag {
+            case GHOSTTY_TARGET_APP:
+                Ghostty.logger.warning("tab color does nothing with an app target")
+                return
+
+            case GHOSTTY_TARGET_SURFACE:
+                guard let surface = target.target.surface else { return }
+                guard let surfaceView = self.surfaceView(from: surface) else { return }
+                surfaceView.tabColor = v.set ? NSColor(
+                    srgbRed: CGFloat(v.r) / 255,
+                    green: CGFloat(v.g) / 255,
+                    blue: CGFloat(v.b) / 255,
+                    alpha: 1) : nil
+
+            default:
+                assertionFailure()
+            }
         }
 
         // MARK: User Notifications

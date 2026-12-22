@@ -32,6 +32,9 @@ extension Ghostty {
         // The progress report (if any)
         @Published var progressReport: Action.ProgressReport?
 
+        // The tab color set by the running program (OSC 6), if any.
+        @Published var tabColor: NSColor?
+
         // The currently active key tables. Empty if no tables are active.
         @Published var keyTables: [String] = []
 

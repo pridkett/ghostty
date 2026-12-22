@@ -367,6 +367,9 @@ pub const Action = union(Key) {
     /// Set the application window theme for this session.
     set_window_theme: WindowTheme,
 
+    /// The running program set or removed the color of its tab (OSC 6).
+    tab_color: TabColor,
+
     /// Sync with: ghostty_action_tag_e
     pub const Key = enum(c_int) {
         quit,
@@ -440,6 +443,7 @@ pub const Action = union(Key) {
         move_tab_to_new_window,
         resize_window,
         set_window_theme,
+        tab_color,
 
         test "ghostty.h Action.Key" {
             try lib.checkGhosttyHEnum(Key, "GHOSTTY_ACTION_");
@@ -912,6 +916,20 @@ pub const ColorChange = extern struct {
     r: u8,
     g: u8,
     b: u8,
+};
+
+/// Sync with: ghostty_action_tab_color_s
+pub const TabColor = extern struct {
+    /// False if there is no color, in which case r, g and b are 0.
+    set: bool,
+    r: u8,
+    g: u8,
+    b: u8,
+
+    pub fn init(color: ?terminal.color.RGB) TabColor {
+        const c = color orelse return .{ .set = false, .r = 0, .g = 0, .b = 0 };
+        return .{ .set = true, .r = c.r, .g = c.g, .b = c.b };
+    }
 };
 
 pub const ColorKind = enum(c_int) {

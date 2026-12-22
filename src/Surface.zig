@@ -1186,6 +1186,16 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
             };
         },
 
+        .tab_color => |color| {
+            _ = self.rt_app.performAction(
+                .{ .surface = self },
+                .tab_color,
+                .init(color),
+            ) catch |err| {
+                log.warn("apprt failed to set tab color err={}", .{err});
+            };
+        },
+
         .selection_scroll_tick => |active| {
             self.selection_scroll_active = active;
             try self.selectionScrollTick();

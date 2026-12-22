@@ -140,6 +140,9 @@ pub const Message = union(enum) {
     /// Report the progress of an action using a GUI element
     progress_report: terminal.osc.Command.ProgressReport,
 
+    /// The program changed the tab color, or removed it if null.
+    tab_color: ?terminal.color.RGB,
+
     /// A command has started in the shell, start a timer.
     start_command,
 

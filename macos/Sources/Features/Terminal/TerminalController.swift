@@ -1560,6 +1560,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             .dropFirst()
             .sink { [weak self, weak focusedSurface] _ in self?.syncAppearanceOnPropertyChange(focusedSurface) }
             .store(in: &surfaceAppearanceCancellables)
+        focusedSurface.$tabColor
+            .sink { [weak self] in (self?.window as? TerminalWindow)?.programTabColor = $0 }
+            .store(in: &surfaceAppearanceCancellables)
     }
 
     private func syncAppearanceOnPropertyChange(_ surface: Ghostty.SurfaceView?) {

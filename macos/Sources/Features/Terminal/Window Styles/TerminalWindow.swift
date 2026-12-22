@@ -25,12 +25,8 @@ class TerminalWindow: NSWindow {
     /// Pill (updates and other prompts) in the titlebar
     private let pillAccessory = NSTitlebarAccessoryViewController()
 
-    /// Visual indicator that mirrors the selected tab color.
-    private lazy var tabColorIndicator: NSHostingView<TabColorIndicatorView> = {
-        let view = NSHostingView(rootView: TabColorIndicatorView(tabColor: tabColor))
-        view.translatesAutoresizingMaskIntoConstraints = false
-        return view
-    }()
+    /// Fills our tab with ``effectiveTabColor``.
+    private let tabFillAnchor = TabFillAnchorView()
 
     /// The configuration derived from the Ghostty config so we don't need to rely on references.
     private(set) var derivedConfig: DerivedConfig = .init()
@@ -59,14 +55,39 @@ class TerminalWindow: NSWindow {
         windowController as? TerminalController
     }
 
-    /// The color assigned to this window's tab. Setting this updates the tab color indicator
+    /// The color the user assigned to this window's tab. Setting this recolors the tab
     /// and marks the window's restorable state as dirty.
     var tabColor: TerminalTabColor = .none {
         didSet {
             guard tabColor != oldValue else { return }
-            tabColorIndicator.rootView = TabColorIndicatorView(tabColor: tabColor)
+            syncTabColor()
             invalidateRestorableState()
         }
+    }
+
+    /// The tab color set by the program in the focused surface, if any. This isn't
+    /// restorable state because it's up to the program to set it again.
+    var programTabColor: NSColor? {
+        didSet {
+            guard programTabColor != oldValue else { return }
+            syncTabColor()
+        }
+    }
+
+    /// The color to fill our tab with, if any.
+    var effectiveTabColor: NSColor? {
+        // The user's choice wins because shells usually set their color again with
+        // every prompt, which would undo it right away.
+        guard let color = tabColor.displayColor ?? programTabColor else { return nil }
+
+        // The fill hides the system's highlight of the selected tab, so we tone down
+        // the other tabs instead.
+        guard let tabGroup, tabGroup.selectedWindow !== self else { return color }
+        return color.blended(withFraction: 0.5, of: derivedConfig.backgroundColor) ?? color
+    }
+
+    private func syncTabColor() {
+        tabFillAnchor.color = effectiveTabColor
     }
 
     // MARK: NSWindow Overrides
@@ -159,14 +180,14 @@ class TerminalWindow: NSWindow {
         // Setup the accessory view for tabs that shows our keyboard shortcuts,
         // zoomed state, etc. Note I tried to use SwiftUI here but ran into issues
         // where buttons were not clickable on macOS 15.
-        tabColorIndicator.rootView = TabColorIndicatorView(tabColor: tabColor)
+        tabFillAnchor.onTabBarMoved = { [weak self] in self?.syncTabColor() }
 
         let stackView = NSStackView()
         stackView.orientation = .horizontal
         stackView.setHuggingPriority(.defaultHigh, for: .horizontal)
         stackView.spacing = 4
         stackView.alignment = .centerY
-        stackView.addArrangedSubview(tabColorIndicator)
+        stackView.addArrangedSubview(tabFillAnchor)
         stackView.addArrangedSubview(keyEquivalentLabel)
         stackView.addArrangedSubview(resetZoomTabButton)
         tab.accessoryView = stackView
@@ -737,26 +758,6 @@ extension TerminalWindow {
         }
     }
 
-}
-
-/// A small circle indicator displayed in the tab accessory view that shows
-/// the user-assigned tab color. When no color is set, the view is hidden.
-private struct TabColorIndicatorView: View {
-    /// The tab color to display.
-    let tabColor: TerminalTabColor
-
-    var body: some View {
-        if let color = tabColor.displayColor {
-            Circle()
-                .fill(Color(color))
-                .frame(width: 6, height: 6)
-        } else {
-            Circle()
-                .fill(Color.clear)
-                .frame(width: 6, height: 6)
-                .hidden()
-        }
-    }
 }
 
 // MARK: - Tab Context Menu

@@ -13,6 +13,7 @@ const termio = @import("../termio.zig");
 const terminal = @import("../terminal/main.zig");
 const terminfo = @import("../terminfo/main.zig");
 const tap = @import("../tap/main.zig");
+const tab_color = @import("tab_color.zig");
 const posix = std.posix;
 
 const log = std.log.scoped(.io_handler);
@@ -96,6 +97,9 @@ pub const StreamHandler = struct {
     /// This is set to true when we've seen a title escape sequence. We use
     /// this to determine if we need to default the window title.
     seen_title: bool = false,
+
+    /// The tab color set with OSC 6, or null if there is none.
+    tab_color: ?terminal.color.RGB = null,
 
     pub const Stream = terminal.Stream(StreamHandler);
 
@@ -374,6 +378,9 @@ pub const StreamHandler = struct {
             .report_pwd => try self.reportPwd(value.url),
             .show_desktop_notification => try self.showDesktopNotification(value.title, value.body),
             .progress_report => self.progressReport(value),
+            .osc_unknown => if (!value.truncated) self.setTabColor(
+                tab_color.apply(self.tab_color, value.content),
+            ),
             .start_hyperlink => try self.startHyperlink(value.uri, value.id),
             .clipboard_contents => try self.clipboardContents(value.kind, value.data),
             .semantic_prompt => try self.semanticPrompt(value),
@@ -402,7 +409,6 @@ pub const StreamHandler = struct {
             .title_push,
             .title_pop,
             .kitty_dnd,
-            .osc_unknown,
             .program_status,
             => {},
         }
@@ -1005,6 +1011,8 @@ pub const StreamHandler = struct {
 
         // Clear the progress bar
         self.progressReport(.{ .state = .remove });
+
+        self.setTabColor(null);
     }
 
     /// Record a Kitty clipboard protocol session grant so future
@@ -2023,6 +2031,14 @@ pub const StreamHandler = struct {
     /// Display a GUI progress report.
     fn progressReport(self: *StreamHandler, report: terminal.osc.Command.ProgressReport) void {
         self.surfaceMessageWriter(.{ .progress_report = report });
+    }
+
+    /// Shells tend to send the color with every prompt, so the surface only
+    /// hears about changes.
+    fn setTabColor(self: *StreamHandler, color: ?terminal.color.RGB) void {
+        if (std.meta.eql(self.tab_color, color)) return;
+        self.tab_color = color;
+        self.surfaceMessageWriter(.{ .tab_color = color });
     }
 };
 

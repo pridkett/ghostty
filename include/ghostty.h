@@ -875,6 +875,15 @@ typedef struct {
   uint8_t b;
 } ghostty_action_color_change_s;
 
+// apprt.action.TabColor
+typedef struct {
+  // False if there is no color, in which case r, g and b are 0.
+  bool set;
+  uint8_t r;
+  uint8_t g;
+  uint8_t b;
+} ghostty_action_tab_color_s;
+
 // apprt.action.ConfigChange
 typedef struct {
   ghostty_config_t config;
@@ -1041,6 +1050,7 @@ typedef enum {
   GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW,
   GHOSTTY_ACTION_RESIZE_WINDOW,
   GHOSTTY_ACTION_SET_WINDOW_THEME,
+  GHOSTTY_ACTION_TAB_COLOR,
 } ghostty_action_tag_e;
 
 typedef union {
@@ -1086,6 +1096,7 @@ typedef union {
   ghostty_action_readonly_e readonly;
   ghostty_action_open_config_e open_config;
   ghostty_action_window_theme_e set_window_theme;
+  ghostty_action_tab_color_s tab_color;
 } ghostty_action_u;
 
 typedef struct {

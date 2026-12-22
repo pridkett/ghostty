@@ -14,6 +14,7 @@ const termio = @import("../termio.zig");
 const StreamHandler = @import("stream_handler.zig").StreamHandler;
 const terminalpkg = @import("../terminal/main.zig");
 const tap = @import("../tap/main.zig");
+const tab_color = @import("tab_color.zig");
 const global = @import("../global.zig");
 const xev = global.xev;
 const renderer = @import("../renderer.zig");
@@ -355,6 +356,7 @@ pub fn init(self: *Termio, alloc: Allocator, opts: termio.Options) !void {
         .terminal_stream = .init(.{
             .allocator = alloc,
             .handler = handler,
+            .osc_unknown_max_bytes = tab_color.max_osc_bytes,
         }),
         .thread_enter_state = thread_enter_state,
     };

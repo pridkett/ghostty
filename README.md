@@ -122,6 +122,23 @@ a menu toggle, it takes precedence over `audio-protocol`.
 > While audio is on, anything that writes to the terminal can play sound,
 > including a remote host or a file you `cat`.
 
+## Tab colors
+
+On macOS, programs can color their tab with iTerm2's escape sequences, so
+scripts written for iTerm2 work as they are:
+
+```sh
+printf '\033]6;1;bg;red;brightness;135\a'
+printf '\033]6;1;bg;green;brightness;175\a'
+printf '\033]6;1;bg;blue;brightness;215\a'
+
+# Back to normal
+printf '\033]6;1;bg;*;default\a'
+```
+
+With splits, the tab has the color of the focused one. A color chosen from the
+tab's context menu takes precedence.
+
 ## Terminal Audio Protocol support
 
 TAP is still a draft, and this fork implements part of it:
